@@ -76,6 +76,16 @@
   if (is.null(v)) default else v
 }
 
+#' The data owner's random-effect mode tolerance (dsNoLimits.innerGradTol), 0 for
+#' the NoLimits default (1e-2 for ODE models, whose objective noise can stall the
+#' outer line search).
+#' @keywords internal
+#' @noRd
+.nlds_tol <- function() {
+  tol <- suppressWarnings(as.numeric(.nlds_opt("dsNoLimits.innerGradTol", 0)))
+  if (length(tol) == 1L && is.finite(tol) && tol > 0) tol else 0
+}
+
 # Exact double marshalling. Never round for transmission.
 #' @keywords internal
 #' @noRd
@@ -220,10 +230,14 @@ end
 
 # ONE flat Float64 vector out: [value; grad(p); natural(p)]. A tuple would come
 # back as proxies costing a juliaGet each.
-function nlds_objgrad(dm, v, method)
+# Mode-solve options for Laplace and FOCEI. tol > 0 tightens the inner gradient tolerance.
+nlds_ebe(method, tol) = tol > 0 && method isa Union{NoLimits.Laplace, NoLimits.FOCEI} ?
+    (; ebe_options = NoLimits.EBEOptions(grad_tol = Float64(tol))) : (;)
+
+function nlds_objgrad(dm, v, method, tol::Real = 0.0)
     theta = nlds_natural(dm, v)
-    val, grad = NoLimits.objective_and_gradient(method, nlds_ctx(dm), theta,
-                                                scale = "transformed")
+    val, grad = NoLimits.objective_and_gradient(method, nlds_ctx(dm), theta;
+                                                scale = "transformed", nlds_ebe(method, tol)...)
     vcat(Float64(val), Vector{Float64}(grad), nlds_natural_vec(dm, v))
 end
 
@@ -253,9 +267,9 @@ end
 # transformed axes times the preconditioning scale s. Clipping has to bound the
 # norm of the vector the optimiser steps with, since that is the vector the
 # noise is calibrated against.
-nlds_bstars(method::Union{NoLimits.Laplace, NoLimits.FOCEI}, ctx, theta) =
-    NoLimits.empirical_bayes(ctx, theta)
-nlds_bstars(method, ctx, theta) = nothing
+nlds_bstars(method::Union{NoLimits.Laplace, NoLimits.FOCEI}, ctx, theta, tol::Real = 0.0) =
+    NoLimits.empirical_bayes(ctx, theta; nlds_ebe(method, tol)...)
+nlds_bstars(method, ctx, theta, tol::Real = 0.0) = nothing
 
 nlds_batch_og(method::Union{NoLimits.Laplace, NoLimits.FOCEI}, ctx, theta, bi, bstars) =
     NoLimits.objective_and_gradient(
@@ -269,12 +283,12 @@ nlds_batch_og(method::NoLimits.GHQuadrature, ctx, theta, bi, bstars) =
 
 # ONE flat Float64 vector out: [nrows; maxids; vec(grads)], column-major, so the
 # R side rebuilds it with matrix(x, nrow = nrows).
-function nlds_dp_batches(dm, v, method)
+function nlds_dp_batches(dm, v, method, tol::Real = 0.0)
     theta = nlds_natural(dm, v)
     s = nlds_precondition(dm)
     ctx = nlds_ctx(dm)
     infos = NoLimits.get_batch_infos(ctx)
-    bstars = nlds_bstars(method, ctx, theta)
+    bstars = nlds_bstars(method, ctx, theta, tol)
     grads = Matrix{Float64}(undef, length(infos), length(s))
     maxids = 0
     for bi in eachindex(infos)
@@ -644,15 +658,27 @@ nlds_saem_values(u) = Vector{Float64}(u.values)
 #' @param model.source Julia `@Model` source for the model.
 #' @param id.col,time.col column names.
 #' @param .dsenv the session environment, captured by the calling `*DS` function.
+#' @param evid.col,amt.col,rate.col,cmt.col optional NONMEM-style event column
+#'   names, passed to `DataModel` as `evid_col` etc. `NULL` leaves the default.
 #' @keywords internal
 #' @noRd
-.nlds_prep <- function(df.name, model.source, id.col, time.col, .dsenv) {
+.nlds_prep <- function(df.name, model.source, id.col, time.col, .dsenv,
+                       evid.col = NULL, amt.col = NULL, rate.col = NULL,
+                       cmt.col = NULL) {
   .nlds_check_name(id.col, "id.col")
   .nlds_check_name(time.col, "time.col")
+  ev <- list(evid_col = evid.col, amt_col = amt.col, rate_col = rate.col,
+             cmt_col = cmt.col)
+  ev <- ev[!vapply(ev, is.null, logical(1))]
+  for (nm in names(ev)) .nlds_check_name(ev[[nm]], sub("_col$", ".col", nm))
 
   df <- .ds_get(df.name, .dsenv, is.data.frame, "data frame")
   if (!(id.col %in% names(df)) || !(time.col %in% names(df))) {
     stop("FAILED: id.col and time.col must both be columns of the data frame",
+         call. = FALSE)
+  }
+  if (!all(unlist(ev) %in% names(df))) {
+    stop("FAILED: the event columns must be columns of the data frame",
          call. = FALSE)
   }
 
@@ -667,10 +693,19 @@ nlds_saem_values(u) = Vector{Float64}(u.values)
 
   built <- tryCatch({
     nl <- NoLimitsR::nolimits()
-    model <- NoLimitsR::nl_model(model.source)
-    dm <- nl$DataModel(model, NoLimitsR::nl_data(df),
-                       primary_id = NoLimitsR::jl_sym(id.col),
-                       time_col = NoLimitsR::jl_sym(time.col))
+    # Each nl_model() evaluation defines new Julia types and pays the full
+    # compile again, so the built model is memoised on its exact source.
+    key <- paste0("model.", digest::digest(model.source, algo = "sha256"))
+    if (is.null(.nlds_state[[key]])) {
+      .nlds_state[[key]] <- NoLimitsR::nl_model(model.source)
+    }
+    model <- .nlds_state[[key]]
+    dm <- do.call(nl$DataModel,
+                  c(list(model, NoLimitsR::nl_data(df),
+                         primary_id = NoLimitsR::jl_sym(id.col),
+                         time_col = NoLimitsR::jl_sym(time.col)),
+                    lapply(ev, NoLimitsR::jl_sym)),
+                  quote = TRUE)
     list(dm = dm,
          theta0 = as.numeric(.nlds_fun("nlds_theta0")(dm)),
          names = as.character(.nlds_fun("nlds_names")(dm)),
@@ -691,7 +726,7 @@ nlds_saem_values(u) = Vector{Float64}(u.values)
   # actually evaluates on this server's data.
   warm <- tryCatch(
     as.numeric(.nlds_fun("nlds_objgrad")(built$dm, built$theta0,
-                                         .nlds_fun("nlds_method")("laplace", 1L))),
+                                         .nlds_fun("nlds_method")("laplace", 1L), .nlds_tol())),
     error = function(e) {
       stop("FAILED: the model could not be evaluated on this server: ",
            .nlds_brief(e), call. = FALSE)

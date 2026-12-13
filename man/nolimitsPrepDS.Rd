@@ -4,7 +4,16 @@
 \alias{nolimitsPrepDS}
 \title{Build the session-resident fit cache from a registered model (strict mode)}
 \usage{
-nolimitsPrepDS(df.name, model.name, id.col, time.col)
+nolimitsPrepDS(
+  df.name,
+  model.name,
+  id.col,
+  time.col,
+  evid.col = NULL,
+  amt.col = NULL,
+  rate.col = NULL,
+  cmt.col = NULL
+)
 }
 \arguments{
 \item{df.name}{name of the data frame in the session environment.}
@@ -15,6 +24,10 @@ nolimitsPrepDS(df.name, model.name, id.col, time.col)
 \item{id.col}{name of the subject identifier column.}
 
 \item{time.col}{name of the time column.}
+
+\item{evid.col, amt.col, rate.col, cmt.col}{optional names of the EVID, AMT,
+RATE and CMT columns of an event table. \code{NULL} (the default) for data
+without dosing events.}
 }
 \value{
 The fit cache, which the DataSHIELD engine binds to the analyst's

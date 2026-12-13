@@ -1,6 +1,6 @@
 Package: dsNoLimits
 Title: 'DataSHIELD' Server-Side Nonlinear Mixed-Effects Analysis
-Version: 0.0.5.9000
+Version: 0.0.5.9001
 Date: 2026-08-25
 Authors@R:
     person("Manuel", "Huth", , "manuel.huth@uni-bonn.de", role = c("aut", "cre"))

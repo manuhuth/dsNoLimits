@@ -77,7 +77,7 @@ nolimitsObjGradDS <- function(prep.name, theta, estimator, ghq.level = 1L,
   .nlds_helpers()
   flat <- tryCatch(
     as.numeric(.nlds_fun("nlds_objgrad")(prep$dm, theta.vec,
-                                         .nlds_fun("nlds_method")(est, level))),
+                                         .nlds_fun("nlds_method")(est, level), .nlds_tol())),
     error = function(e) {
       stop("FAILED: the objective could not be evaluated on this server: ",
            .nlds_brief(e), call. = FALSE)

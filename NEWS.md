@@ -1,3 +1,10 @@
+# dsNoLimits 0.0.5.9001
+
+- `nolimitsPrepDS()` and `nolimitsPrepStringDS()` take optional `evid.col`,
+  `amt.col`, `rate.col` and `cmt.col` (default `NULL`, unchanged behaviour), passed
+  to `DataModel` for NONMEM-style event tables. The built model is memoised on its
+  source, so repeated preps in one R process do not recompile it.
+
 # dsNoLimits 0.0.5.9000
 
 - Sampling-based EM estimators MCEM and SAEM. The E-step (`nolimitsEmEStepDS`)
