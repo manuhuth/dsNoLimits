@@ -84,9 +84,10 @@ test_that("a non-finite objective is flagged, never an error, and carries no pay
   withr::local_options(nlds_fit_options())
   prep <- nlds_get_prep()
 
-  # An absurd transformed omega drives the Laplace expansion out of its domain.
+  # An absurd transformed omega (exp(-300)) drives the Laplace expansion out of its
+  # domain. (NoLimits >= 0.3 evaluates the old trigger, +50, to a finite value.)
   bad <- prep$theta0
-  bad[3L] <- 50
+  bad[3L] <- -300
   res <- suppressWarnings(
     nolimitsObjGradDS("prep", .ds_num_encode(bad), "laplace", 1L, 1L))
 
