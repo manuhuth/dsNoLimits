@@ -75,6 +75,25 @@ test_that("stats aggregate, coordinator M-step assign and updates aggregate", {
   expect_true(all(upd$names %in% prep$cf.names))
   expect_true(all(is.finite(upd$values)))
 
+  # With one site the summed flat stats are this site's own, so the coordinator
+  # update must equal saem_closed_form_mstep on the primitive's unflattened stats
+  # (the round trip keeps every field the update reads, e.g. known_mean).
+  NoLimitsR::nl_eval('
+  function nlds_test_cf_direct(dm, v, em, k, maxiters)
+      theta = nlds_natural(dm, v)
+      m = nlds_saem_method(maxiters)
+      u, _ = NoLimits.saem_closed_form_mstep(
+          dm, NoLimits.saem_sufficient_statistics(dm, theta, em.draws), nothing, theta,
+          NoLimits._saem_gamma_schedule(Int(k), m.saem); method = m)
+      for n in keys(u)
+          setproperty!(theta, n, getproperty(u, n))
+      end
+      tt = dm.model.fixed.transform(theta)
+      Float64[Float64(getproperty(tt, n)) for n in keys(u)]
+  end')
+  direct <- as.numeric(.nlds_fun("nlds_test_cf_direct")(prep$dm, prep$theta0, prep[["em"]], 1L, 20L))
+  expect_equal(upd$values, direct, tolerance = 1e-10)
+
   # A second outer iteration threads the smoothed_state and still runs; the flat
   # stats length is stable (model-derived, not O(n)).
   prep <- nolimitsEmEStepDS("prep", th, 2L, 20260824L, 0L, 20L)

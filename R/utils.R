@@ -461,7 +461,10 @@ function _nlds_saem_unflatten(template, flat)
         sx = flat[(i + 1):(i + d)]; i += d
         sxx = reshape(flat[(i + 1):(i + d * d)], d, d); i += d * d
         n = flat[i + 1]; i += 1
-        push!(re_pairs, re => (family = s.family, mean = sx ./ n, second = sxx ./ n, n = n))
+        # known_mean is model-fixed: without it the closed-form variance is
+        # centred on the empirical mean instead of the known one (NoLimits >= 0.2.10).
+        km = hasproperty(s, :known_mean) && s.known_mean
+        push!(re_pairs, re => (family = s.family, mean = sx ./ n, second = sxx ./ n, n = n, known_mean = km))
     end
     out_pairs = Pair{Symbol, Any}[]
     for col in keys(template.outcome)
