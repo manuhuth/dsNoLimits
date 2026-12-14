@@ -10,10 +10,15 @@
 #' @param model.b64 base64url-encoded Julia `@Model` source.
 #' @param id.col name of the subject identifier column.
 #' @param time.col name of the time column.
+#' @param evid.col,amt.col,rate.col,cmt.col optional names of the EVID, AMT,
+#'   RATE and CMT columns of an event table. `NULL` (the default) for data
+#'   without dosing events.
 #' @return The fit cache, which the DataSHIELD engine binds to the analyst's
 #'   symbol.
 #' @export
-nolimitsPrepStringDS <- function(df.name, model.b64, id.col, time.col) {
+nolimitsPrepStringDS <- function(df.name, model.b64, id.col, time.col,
+                                 evid.col = NULL, amt.col = NULL,
+                                 rate.col = NULL, cmt.col = NULL) {
   dsBase::checkPermissivePrivacyControlLevel(c("permissive"))
   .dsenv <- parent.frame()
 
@@ -29,6 +34,7 @@ nolimitsPrepStringDS <- function(df.name, model.b64, id.col, time.col) {
     stop("FAILED: model.b64 could not be decoded", call. = FALSE)
   })
 
-  .nlds_prep(df.name, model.source, id.col, time.col, .dsenv)
+  .nlds_prep(df.name, model.source, id.col, time.col, .dsenv,
+             evid.col, amt.col, rate.col, cmt.col)
 }
 #ASSIGN FUNCTION

@@ -1,3 +1,19 @@
+# dsNoLimits 0.0.5.9001
+
+- `nolimitsPrepDS()` and `nolimitsPrepStringDS()` take optional `evid.col`,
+  `amt.col`, `rate.col` and `cmt.col` (default `NULL`, unchanged behaviour), passed
+  to `DataModel` for NONMEM-style event tables. The built model is memoised on its
+  source, so repeated preps in one R process do not recompile it.
+- Fix: the SAEM coordinator M-step (`nolimitsSaemMstepDS`) now keeps the `known_mean`
+  flag of the random-effect sufficient statistics when it rebuilt them from the
+  summed payloads. Without it the closed-form variance of a random effect with a
+  literal mean (`LogNormal(0.0, omega)`) was centred on the empirical mean of the
+  draws, not on the known mean, and differed from `saem_closed_form_mstep` and the
+  pooled `fit_model(SAEM())` (NoLimits >= 0.2.10).
+- Tested against NoLimits 0.4.0. The tests that provoke a non-finite objective and
+  per-subject gradient use transformed values of -300 for omega and sigma; NoLimits
+  >= 0.3 evaluates the old values (+50, +300) to finite numbers.
+
 # dsNoLimits 0.0.5.9000
 
 - Sampling-based EM estimators MCEM and SAEM. The E-step (`nolimitsEmEStepDS`)

@@ -300,7 +300,7 @@
       as.numeric(.nlds_fun("nlds_dp_individuals")(prep$dm, theta.vec))
     } else {
       as.numeric(.nlds_fun("nlds_dp_batches")(
-        prep$dm, theta.vec, .nlds_fun("nlds_method")(est, level)))
+        prep$dm, theta.vec, .nlds_fun("nlds_method")(est, level), .nlds_tol()))
     }
   }, error = function(e) {
     stop("FAILED: the per-subject gradients could not be evaluated on this ",

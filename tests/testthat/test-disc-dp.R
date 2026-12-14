@@ -189,11 +189,12 @@ test_that("a non-finite per-subject gradient still charges budget and releases",
   dir <- withr::local_tempdir()
   withr::local_options(nlds_dp_options(dir))
   P <- nlds_get_prep()
-  # Transformed sigma = 300 (theta[4]) drives every subject's per-subject
-  # gradient non-finite WITHOUT throwing - the numerical-instability probe a free
-  # error would have handed the analyst for nothing.
+  # Transformed sigma = -300 (theta[4], sigma = exp(-300)) drives every subject's
+  # per-subject gradient non-finite WITHOUT throwing - the numerical-instability
+  # probe a free error would have handed the analyst for nothing. (NoLimits >= 0.3
+  # evaluates the old trigger, +300, to a finite gradient.)
   theta <- P$theta0
-  theta[4L] <- 300
+  theta[4L] <- -300
   enc <- .ds_num_encode(theta)
 
   # Precondition: at this theta the RAW per-subject gradient really is non-finite,
